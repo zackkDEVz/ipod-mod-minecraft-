@@ -1,0 +1,25 @@
+modLoader="javafml"
+loaderVersion="[47,)"
+license="MIT"
+
+[[mods]]
+modId="ipodmod"
+version="1.0.0"
+displayName="iPod Classic"
+description='''
+Um iPod Classic (7ª geração, branco) para Minecraft, com click wheel e menus.
+'''
+
+[[dependencies.ipodmod]]
+modId="forge"
+mandatory=true
+versionRange="[47,)"
+ordering="NONE"
+side="BOTH"
+
+[[dependencies.ipodmod]]
+modId="minecraft"
+mandatory=true
+versionRange="[1.20.1,1.21)"
+ordering="NONE"
+side="BOTH"
