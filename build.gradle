@@ -4,6 +4,9 @@ plugins {
     id 'net.minecraftforge.gradle' version '[6.0,6.2)'
 }
 
+// Jar-in-Jar: embute o decodificador de MP3 (JLayer) dentro do .jar do mod.
+jarJar.enable()
+
 version = '1.0.0'
 group = 'com.ipodmod'
 
@@ -29,10 +32,30 @@ minecraft {
     }
 }
 
+repositories {
+    mavenCentral()
+}
+
 dependencies {
     minecraft 'net.minecraftforge:forge:1.20.1-47.3.0'
+    jarJar(implementation('javazoom:jlayer:1.0.1')) {
+        jarJar.ranged(it, '[1.0.1,2.0)')
+    }
 }
 
 tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
 
-jar { finalizedBy 'reobfJar' }
+// O jar "normal" (sem classificador) é o que tem o mod + o decodificador embutido.
+jar {
+    archiveClassifier = 'slim'
+    finalizedBy 'reobfJar'
+}
+
+tasks.jarJar.configure {
+    archiveClassifier = ''
+    finalizedBy 'reobfJarJar'
+}
+
+reobf {
+    jarJar { }
+}
