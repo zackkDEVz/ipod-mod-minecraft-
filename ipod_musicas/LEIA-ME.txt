@@ -1,0 +1,16 @@
+PASTA DE MUSICAS DO iPOD
+========================
+Coloque seus arquivos .mp3 aqui.
+
+IMPORTANTE: o jogo usa a pasta "ipod_musicas" que fica DENTRO DA PASTA DO MINECRAFT
+(a mesma pasta onde fica a pasta "mods"). Ela e criada sozinha quando voce abre o
+jogo com o mod. Entao copie os MP3 para:
+
+   <pasta do jogo>\ipod_musicas\
+
+No Windows, normalmente: %appdata%\.minecraft\ipod_musicas
+(se o seu launcher usa outra pasta de jogo, e la ao lado da pasta "mods").
+
+- Nao precisa compilar de novo: e so soltar os MP3 e abrir o iPod (ou fechar e abrir de novo).
+- Subpastas funcionam (ate 5 niveis).
+- Titulo, artista, album e CAPA vem das tags ID3 do proprio MP3.
