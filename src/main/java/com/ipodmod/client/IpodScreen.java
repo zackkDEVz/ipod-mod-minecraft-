@@ -6,6 +6,7 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.sounds.SoundEvents;
 import org.lwjgl.glfw.GLFW;
 
@@ -31,6 +32,8 @@ public class IpodScreen extends Screen {
     private static final List<Frame> STACK = new ArrayList<>();
     static { STACK.add(new Frame(IpodMenus.ROOT)); }
 
+    private static long volUntil;
+
     private float scale, ox, oy;
     private boolean dragging, pressedCenter;
     private double lastAng, accum, moved;
@@ -45,6 +48,7 @@ public class IpodScreen extends Screen {
         scale = Math.min(1.5f, (height - 16f) / BH);
         ox = (width - BW * scale) / 2f;
         oy = (height - BH * scale) / 2f;
+        IpodLibrary.refresh(); // pega MP3 novos colocados na pasta
     }
 
     @Override
@@ -99,6 +103,7 @@ public class IpodScreen extends Screen {
             case LIST -> drawList(g, m, f, STACK.size() == 1);
             case TEXT -> drawText(g, m);
             case CLOCK -> drawClock(g);
+            case NOWPLAYING -> drawNowPlaying(g);
             default -> { }
         }
         drawTitle(g, m.title);
@@ -109,6 +114,18 @@ public class IpodScreen extends Screen {
         g.fillGradient(0, 0, 160, 11, 0xFFF6F6F6, 0xFFB7BAC0);
         g.fill(0, 11, 160, 12, 0xFF8A8D93);
         centered(g, title, 80, 2, 0xFF1A1A1A);
+        // ícone de reprodução / pausa
+        if (IpodPlayer.isActive()) {
+            if (IpodPlayer.isPlaying()) {
+                for (int i = 0; i < 7; i++) {
+                    int w = i < 4 ? i + 1 : 7 - i;
+                    g.fill(4, 2 + i, 4 + w, 3 + i, 0xFF3A6FB5);
+                }
+            } else {
+                g.fill(4, 2, 6, 9, 0xFF777777);
+                g.fill(7, 2, 9, 9, 0xFF777777);
+            }
+        }
         // bateria
         g.fill(139, 3, 153, 9, 0xFF444444);
         g.fill(140, 4, 152, 8, 0xFF4CAF50);
@@ -119,34 +136,48 @@ public class IpodScreen extends Screen {
         int w = split ? 94 : 160;
         if (split) {
             g.fillGradient(w, 12, 160, 120, 0xFFF0F0F0, 0xFFD2D4D8);
-            circle(g, 127, 56, 22, 0xFF2A2A2E);
-            circle(g, 127, 56, 14, 0xFF3A6FB5);
-            circle(g, 127, 56, 3, 0xFFF0F0F0);
+            ResourceLocation cv = IpodPlayer.isActive() ? IpodCovers.get(IpodPlayer.current()) : null;
+            if (cv != null) {
+                g.fill(100, 33, 155, 88, 0xFF8A8A8A);
+                g.blit(cv, 101, 34, 53, 53, 0, 0, IpodCovers.SIZE, IpodCovers.SIZE, IpodCovers.SIZE, IpodCovers.SIZE);
+            } else {
+                circle(g, 127, 56, 22, 0xFF2A2A2E);
+                circle(g, 127, 56, 14, 0xFF3A6FB5);
+                circle(g, 127, 56, 3, 0xFFF0F0F0);
+            }
         }
-        if (m.items.isEmpty()) {
-            centered(g, "No Items", 80, 56, 0xFF777777);
+        List<Menu> items = m.items();
+        if (items.isEmpty()) {
+            String[] msg = m.emptyMsg.split("\n");
+            int y = 56 - msg.length * 5;
+            for (String l : msg) { centered(g, l, 80, y, 0xFF777777); y += 11; }
             return;
         }
+        if (f.sel >= items.size()) f.sel = items.size() - 1;
+        if (f.scroll > f.sel) f.scroll = f.sel;
+        if (f.sel >= f.scroll + ROWS) f.scroll = f.sel - ROWS + 1;
+        if (f.scroll + ROWS > items.size()) f.scroll = Math.max(0, items.size() - ROWS);
+
         for (int i = 0; i < ROWS; i++) {
             int idx = f.scroll + i;
-            if (idx >= m.items.size()) break;
-            Menu it = m.items.get(idx);
+            if (idx >= items.size()) break;
+            Menu it = items.get(idx);
             int y = 12 + i * RH;
             boolean sel = idx == f.sel;
             if (sel) g.fillGradient(0, y, w, y + RH, 0xFF5AA5F0, 0xFF1F6BC4);
             int tc = sel ? 0xFFFFFFFF : 0xFF000000;
-            g.drawString(font, it.title, 4, y + 2, tc, false);
+            g.drawString(font, font.plainSubstrByWidth(it.title, w - 18), 4, y + 2, tc, false);
             if (it.kind == Menu.Kind.CYCLE) {
                 String v = it.valueText();
                 g.drawString(font, v, w - 6 - font.width(v), y + 2, sel ? 0xFFFFFFFF : 0xFF6A6A6A, false);
-            } else {
+            } else if (it.kind != Menu.Kind.ACTION) {
                 g.drawString(font, ">", w - 11, y + 2, tc, false);
             }
         }
-        if (m.items.size() > ROWS && !split) {
+        if (items.size() > ROWS && !split) {
             int trackH = ROWS * RH;
-            int barH = Math.max(8, trackH * ROWS / m.items.size());
-            int barY = 12 + (trackH - barH) * f.scroll / (m.items.size() - ROWS);
+            int barH = Math.max(8, trackH * ROWS / items.size());
+            int barY = 12 + (trackH - barH) * f.scroll / (items.size() - ROWS);
             g.fill(157, 12, 160, 12 + trackH, 0xFFE0E0E0);
             g.fill(157, barY, 160, barY + barH, 0xFF7A8BA3);
         }
@@ -154,7 +185,7 @@ public class IpodScreen extends Screen {
 
     private void drawText(GuiGraphics g, Menu m) {
         int y = 18;
-        for (String line : m.lines) {
+        for (String line : m.lines()) {
             centered(g, line, 80, y, 0xFF222222);
             y += 11;
         }
@@ -180,6 +211,50 @@ public class IpodScreen extends Screen {
         }
     }
 
+    private void drawNowPlaying(GuiGraphics g) {
+        Track t = IpodPlayer.current();
+        if (t == null) {
+            centered(g, "No Song", 80, 56, 0xFF777777);
+            return;
+        }
+        int ax = 6, ay = 18, as = 56;
+        ResourceLocation cv = IpodCovers.get(t);
+        if (cv != null) {
+            g.fill(ax - 1, ay - 1, ax + as + 1, ay + as + 1, 0xFF888888);
+            g.blit(cv, ax, ay, as, as, 0, 0, IpodCovers.SIZE, IpodCovers.SIZE, IpodCovers.SIZE, IpodCovers.SIZE);
+        } else {
+            g.fillGradient(ax, ay, ax + as, ay + as, 0xFFD8DADF, 0xFF9EA3AB);
+            circle(g, ax + as / 2, ay + as / 2, 18, 0xFF2A2A2E);
+            circle(g, ax + as / 2, ay + as / 2, 11, 0xFF3A6FB5);
+            circle(g, ax + as / 2, ay + as / 2, 2, 0xFFF0F0F0);
+        }
+        int tx = 68, tw = 88;
+        g.drawString(font, font.plainSubstrByWidth(t.title, tw), tx, 20, 0xFF000000, false);
+        g.drawString(font, font.plainSubstrByWidth(t.artist, tw), tx, 32, 0xFF444444, false);
+        g.drawString(font, font.plainSubstrByWidth(t.album, tw), tx, 44, 0xFF666666, false);
+        g.drawString(font, (IpodPlayer.index() + 1) + " of " + IpodPlayer.queueSize(), tx, 60, 0xFF888888, false);
+
+        boolean showVol = System.currentTimeMillis() < volUntil;
+        g.fill(6, 90, 154, 94, 0xFFD0D0D0);
+        if (showVol) {
+            int fw = (int) (148 * IpodPlayer.volume);
+            g.fillGradient(6, 90, 6 + fw, 94, 0xFF7FD17F, 0xFF3C9B3C);
+            centered(g, "Volume", 80, 100, 0xFF444444);
+        } else {
+            long el = IpodPlayer.elapsed(), du = IpodPlayer.duration();
+            int fw = du > 0 ? (int) (148 * Math.min(1.0, (double) el / du)) : 0;
+            g.fillGradient(6, 90, 6 + fw, 94, 0xFF5AA5F0, 0xFF1F6BC4);
+            g.drawString(font, fmt(el), 6, 100, 0xFF555555, false);
+            String rem = "-" + fmt(Math.max(0, du - el));
+            g.drawString(font, rem, 154 - font.width(rem), 100, 0xFF555555, false);
+        }
+    }
+
+    private static String fmt(long ms) {
+        long s = ms / 1000;
+        return (s / 60) + ":" + String.format("%02d", s % 60);
+    }
+
     // ----------------------------------------------------------------- input
 
     private void click() {
@@ -191,8 +266,14 @@ public class IpodScreen extends Screen {
 
     private void move(int dir) {
         Frame f = top();
-        if (f.menu.kind != Menu.Kind.LIST || f.menu.items.isEmpty()) return;
-        int ns = Math.max(0, Math.min(f.menu.items.size() - 1, f.sel + dir));
+        if (f.menu.kind == Menu.Kind.NOWPLAYING) { // na tela de música, a roda controla o volume
+            IpodPlayer.changeVolume(dir * 0.05f);
+            volUntil = System.currentTimeMillis() + 1500;
+            return;
+        }
+        List<Menu> items = f.menu.items();
+        if (f.menu.kind != Menu.Kind.LIST || items.isEmpty()) return;
+        int ns = Math.max(0, Math.min(items.size() - 1, f.sel + dir));
         if (ns == f.sel) return;
         f.sel = ns;
         if (f.sel < f.scroll) f.scroll = f.sel;
@@ -202,10 +283,17 @@ public class IpodScreen extends Screen {
 
     private void select() {
         Frame f = top();
-        if (f.menu.kind != Menu.Kind.LIST || f.menu.items.isEmpty()) return;
-        Menu c = f.menu.items.get(f.sel);
-        if (c.kind == Menu.Kind.CYCLE) c.next();
-        else STACK.add(new Frame(c));
+        if (f.menu.kind != Menu.Kind.LIST) return;
+        List<Menu> items = f.menu.items();
+        if (items.isEmpty()) return;
+        if (f.sel >= items.size()) f.sel = items.size() - 1;
+        Menu c = items.get(f.sel);
+        switch (c.kind) {
+            case CYCLE -> c.next();
+            case ACTION -> { if (c.action.getAsBoolean()) STACK.add(new Frame(Menu.NOW_PLAYING)); }
+            case LIST -> { c.reload(); STACK.add(new Frame(c)); }
+            default -> STACK.add(new Frame(c));
+        }
         click();
     }
 
@@ -255,8 +343,14 @@ public class IpodScreen extends Screen {
             if (pressedCenter) {
                 double dx = (mx - ox) / scale - CX, dy = (my - oy) / scale - CY;
                 if (Math.sqrt(dx * dx + dy * dy) <= RC) select();
-            } else if (dragging && moved < 0.2 && zone == 0) {
-                back(); // botão MENU
+            } else if (dragging && moved < 0.2) {
+                switch (zone) {
+                    case 0 -> back();                    // MENU
+                    case 1 -> { IpodPlayer.next(false); click(); }     // >>
+                    case 2 -> { IpodPlayer.togglePause(); click(); }   // play/pause
+                    case 3 -> { IpodPlayer.previous(); click(); }      // <<
+                    default -> { }
+                }
             }
             pressedCenter = false;
             dragging = false;
@@ -277,6 +371,9 @@ public class IpodScreen extends Screen {
             case GLFW.GLFW_KEY_UP -> move(-1);
             case GLFW.GLFW_KEY_ENTER, GLFW.GLFW_KEY_KP_ENTER, GLFW.GLFW_KEY_SPACE, GLFW.GLFW_KEY_RIGHT -> select();
             case GLFW.GLFW_KEY_LEFT, GLFW.GLFW_KEY_BACKSPACE -> back();
+            case GLFW.GLFW_KEY_P -> IpodPlayer.togglePause();
+            case GLFW.GLFW_KEY_N -> IpodPlayer.next(false);
+            case GLFW.GLFW_KEY_B -> IpodPlayer.previous();
             default -> { return super.keyPressed(key, scan, mods); } // ESC fecha
         }
         return true;
